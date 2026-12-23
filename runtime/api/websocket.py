@@ -1314,10 +1314,11 @@ class Session:
             import webbrowser
             from tools.google_tools import get_auth_url
             auth_url = get_auth_url()
-            try:
-                webbrowser.open(auth_url)
-            except Exception:
-                pass
+            if not payload.get("open_in_client"):
+                try:
+                    webbrowser.open(auth_url)
+                except Exception:
+                    pass
             await self.send_message("google_oauth_url", {"auth_url": auth_url})
 
         elif msg_type == "revoke_integration":
