@@ -1313,6 +1313,13 @@ class Session:
         elif msg_type == "google_oauth_start":
             import webbrowser
             from tools.google_tools import get_auth_url
+            from config import settings as _settings
+            if not (getattr(_settings, "google_client_id", None) or os.environ.get("GOOGLE_CLIENT_ID")):
+                await self.send_message("google_oauth_url", {
+                    "auth_url": None,
+                    "error": "Google Client ID is not configured. Enter GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Settings → Integrations first.",
+                })
+                return
             auth_url = get_auth_url()
             if not payload.get("open_in_client"):
                 try:

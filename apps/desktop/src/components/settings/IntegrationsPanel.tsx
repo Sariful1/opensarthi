@@ -276,8 +276,11 @@ export function IntegrationsPanel({ runtimePort }: IntegrationsPanelProps) {
     // OAuth state) and open it in the system browser.
     const unsubscribe = wsClient.on("google_oauth_url", async (msg) => {
       unsubscribe();
-      const oauthUrl = (msg.payload as { auth_url?: string })?.auth_url;
-      if (!oauthUrl) return;
+      const { auth_url: oauthUrl, error } = (msg.payload as { auth_url?: string | null; error?: string }) ?? {};
+      if (!oauthUrl) {
+        if (error) showSaved(error);
+        return;
+      }
       try {
         await tauriOpen(oauthUrl);
       } catch (err) {
