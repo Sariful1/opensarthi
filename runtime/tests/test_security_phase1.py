@@ -1,6 +1,7 @@
 """Security regression tests: runtime auth, secret redaction, MCP gating, shell, self_fix, integrations."""
 import asyncio
 import os
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -227,26 +228,36 @@ class _FakeProc:
 
 
 class TestShellSecurity(unittest.TestCase):
-    def test_sudo_password_never_in_command_line(self):
+    def test_sudo_password_only_reaches_sudo_via_askpass(self):
         from tools.system import ShellTool
         password = 'pw"; touch /tmp/opensarthi_pwned; echo "'
         pm = MagicMock(spec=["request_user_input"])
         pm.request_user_input = AsyncMock(return_value=password)
-        proc = _FakeProc()
+        seen = {}
+
+        async def fake_spawn(command, **kwargs):
+            askpass = kwargs["env"]["SUDO_ASKPASS"]
+            seen["askpass"] = askpass
+            seen["mode"] = os.stat(askpass).st_mode & 0o777
+            out = subprocess.run([askpass], capture_output=True, text=True)
+            seen["askpass_output"] = out.stdout
+            seen["kwargs"] = kwargs
+            return _FakeProc()
 
         async def run():
-            with patch("asyncio.create_subprocess_shell", new=AsyncMock(return_value=proc)) as spawn:
-                result = await ShellTool().execute({"command": "sudo apt update"}, permission_manager=pm)
+            with patch("asyncio.create_subprocess_shell", side_effect=fake_spawn) as spawn:
+                result = await ShellTool().execute({"command": "sudo apt update && cat"}, permission_manager=pm)
                 return result, spawn
 
         result, spawn = asyncio.run(run())
         self.assertTrue(result.success)
         command = spawn.call_args.args[0]
         self.assertNotIn(password, command)
-        self.assertNotIn("echo", command)
-        self.assertIn("sudo -S", command)
-        proc.stdin.write.assert_called_once_with((password + "\n").encode())
-        proc.stdin.close.assert_called_once()
+        self.assertIn("sudo -A apt update", command)
+        self.assertNotIn("stdin", seen["kwargs"])
+        self.assertEqual(seen["askpass_output"], password + "\n")
+        self.assertEqual(seen["mode"], 0o700)
+        self.assertFalse(os.path.exists(seen["askpass"]), "askpass helper must be removed after execution")
 
     def test_dangerous_tool_requires_approval_channel(self):
         from tools.system import ShellTool

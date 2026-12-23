@@ -1,10 +1,32 @@
 import asyncio
+import os
 import re
+import shlex
+import shutil
+import tempfile
 import platform
 from typing import Optional, Callable, Awaitable
 from tools.base import BaseTool, RiskLevel, ToolDomain
 from planner.schemas import ToolResult, ToolResultConfidence
 from security import is_blocked
+
+def _create_sudo_askpass(password: str) -> str:
+    """
+    Create a private (0700) directory holding the password (0600) and a SUDO_ASKPASS
+    helper. sudo -A reads the password through the helper, so it never appears in
+    argv or on the stdin of other programs in the command. Caller removes the dir.
+    """
+    askpass_dir = tempfile.mkdtemp(prefix="opensarthi-askpass-")
+    pw_path = os.path.join(askpass_dir, "pw")
+    fd = os.open(pw_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(password + "\n")
+    script_path = os.path.join(askpass_dir, "askpass.sh")
+    fd = os.open(script_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o700)
+    with os.fdopen(fd, "w") as f:
+        f.write(f"#!/bin/sh\nexec cat {shlex.quote(pw_path)}\n")
+    return askpass_dir
+
 
 class ShellTool(BaseTool):
     name = "shell"
@@ -44,17 +66,17 @@ class ShellTool(BaseTool):
                 retryable=False
             )
 
-        # If command contains sudo, ask user for password. The password is written
-        # to the process stdin (sudo -S) and never interpolated into the command line.
-        sudo_password: Optional[str] = None
+        # If command contains sudo, ask user for password. sudo reads it via a private
+        # SUDO_ASKPASS helper; it is never interpolated into the command or piped to stdin.
+        askpass_dir: Optional[str] = None
         if re.search(r'\bsudo\b', command) and permission_manager and hasattr(permission_manager, "request_user_input"):
             password = await permission_manager.request_user_input(
                 prompt=f"The command requires sudo privileges: `{command}`. Please enter your sudo password:",
                 input_type="password"
             )
             if password:
-                sudo_password = password
-                command = re.sub(r'\bsudo\b(?!\s+-S\b)', "sudo -S -p ''", command)
+                askpass_dir = _create_sudo_askpass(password)
+                command = re.sub(r'\bsudo\b(?!\s+-A\b)', "sudo -A", command)
 
         # Retrieve the log_action callback for streaming shell output lines
         log_action: Optional[Callable] = None
@@ -76,22 +98,17 @@ class ShellTool(BaseTool):
             output_lines = []
             stderr_lines = []
 
+            proc_env = None
+            if askpass_dir is not None:
+                proc_env = dict(os.environ, SUDO_ASKPASS=os.path.join(askpass_dir, "askpass.sh"))
+
             proc = await asyncio.create_subprocess_shell(
                 command,
-                stdin=asyncio.subprocess.PIPE if sudo_password is not None else None,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 cwd=cwd,
+                env=proc_env,
             )
-            if sudo_password is not None:
-                try:
-                    proc.stdin.write((sudo_password + "\n").encode())
-                    await proc.stdin.drain()
-                except (BrokenPipeError, ConnectionResetError):
-                    pass
-                finally:
-                    proc.stdin.close()
-                    sudo_password = None
 
             async def _stream_stdout():
                 async for raw_line in proc.stdout:
@@ -146,3 +163,6 @@ class ShellTool(BaseTool):
             raise
         except Exception as e:
             return ToolResult.fail(str(e))
+        finally:
+            if askpass_dir is not None:
+                shutil.rmtree(askpass_dir, ignore_errors=True)
