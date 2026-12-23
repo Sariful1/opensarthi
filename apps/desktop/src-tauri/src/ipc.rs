@@ -9,6 +9,7 @@ use tracing::{info};
 /// Shared application state
 pub struct AppState {
     pub runtime_port: AtomicU16,
+    pub runtime_token: std::sync::Mutex<Option<String>>,
     pub mic_active: AtomicBool,
     pub audio_level: std::sync::atomic::AtomicU32, // f32 stored as u32 bits
 }
@@ -17,6 +18,7 @@ impl Default for AppState {
     fn default() -> Self {
         Self {
             runtime_port: AtomicU16::new(0),
+            runtime_token: std::sync::Mutex::new(None),
             mic_active: AtomicBool::new(false),
             audio_level: std::sync::atomic::AtomicU32::new(0),
         }
@@ -27,6 +29,12 @@ impl Default for AppState {
 #[tauri::command]
 pub fn get_runtime_port(state: State<Arc<AppState>>) -> u16 {
     state.runtime_port.load(Ordering::Relaxed)
+}
+
+/// Get the per-launch auth token required to open the runtime WebSocket.
+#[tauri::command]
+pub fn get_runtime_token(state: State<Arc<AppState>>) -> Option<String> {
+    state.runtime_token.lock().ok().and_then(|t| t.clone())
 }
 
 /// Enable or disable the microphone input stream.

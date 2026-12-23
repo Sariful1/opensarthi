@@ -27,6 +27,8 @@ from voice.native_audio import NativeAudioState, get_native_audio_pipeline
 logger = structlog.get_logger()
 router = APIRouter()
 
+from config import redacted_api_key_fields as _redacted_api_key_fields
+
 class Session:
     def __init__(self, websocket: WebSocket):
         self.ws = websocket
@@ -1247,13 +1249,8 @@ class Session:
                 "local_model": settings.local_model,
                 "cloud_model": settings.cloud_model,
                 "ai_provider": settings.ai_provider,
-                "gemini_api_key": settings.gemini_api_key or "",
-                "openai_api_key": settings.openai_api_key or "",
-                "anthropic_api_key": settings.anthropic_api_key or "",
-                "groq_api_key": settings.groq_api_key or "",
-                "openrouter_api_key": settings.openrouter_api_key or "",
+                **_redacted_api_key_fields(settings),
                 "custom_openai_base_url": settings.custom_openai_base_url or "",
-                "custom_openai_api_key": settings.custom_openai_api_key or "",
                 "custom_openai_provider_name": settings.custom_openai_provider_name or "",
                 "voice_persona": getattr(settings, "voice_persona", "JARVIS"),
                 "voice_accent": settings.voice_accent,
@@ -1306,24 +1303,29 @@ class Session:
                 "smtp": has_smtp,
                 "linkedin": has_linkedin,
                 "google_client_id": getattr(settings, "google_client_id", "") or "",
-                "twitter_api_key": getattr(settings, "twitter_api_key", "") or "",
-                "telegram_bot_token": getattr(settings, "telegram_bot_token", "") or "",
+                "google_client_secret_configured": bool(getattr(settings, "google_client_secret", None)),
                 "telegram_chat_id": getattr(settings, "telegram_chat_id", "") or "",
-                "discord_webhook_url": getattr(settings, "discord_webhook_url", "") or "",
                 "smtp_host": getattr(settings, "smtp_host", "") or "",
                 "smtp_port": getattr(settings, "smtp_port", 587),
                 "smtp_user": getattr(settings, "smtp_user", "") or "",
-                "linkedin_access_token": getattr(settings, "linkedin_access_token", "") or "",
             })
 
         elif msg_type == "google_oauth_start":
             import webbrowser
             from tools.google_tools import get_auth_url
+            from config import settings as _settings
+            if not (getattr(_settings, "google_client_id", None) or os.environ.get("GOOGLE_CLIENT_ID")):
+                await self.send_message("google_oauth_url", {
+                    "auth_url": None,
+                    "error": "Google Client ID is not configured. Enter GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET in Settings → Integrations first.",
+                })
+                return
             auth_url = get_auth_url()
-            try:
-                webbrowser.open(auth_url)
-            except Exception:
-                pass
+            if not payload.get("open_in_client"):
+                try:
+                    webbrowser.open(auth_url)
+                except Exception:
+                    pass
             await self.send_message("google_oauth_url", {"auth_url": auth_url})
 
         elif msg_type == "revoke_integration":
@@ -1452,8 +1454,8 @@ class ConnectionManager:
                 _metrics_push_loop(self._broadcast_to_all, interval=5.0)
             )
 
-    async def connect(self, websocket: WebSocket):
-        await websocket.accept()
+    async def connect(self, websocket: WebSocket, subprotocol: str | None = None):
+        await websocket.accept(subprotocol=subprotocol)
         session = Session(websocket)
         self.sessions[websocket] = session
         logger.info("Client connected", session_id=session.session_id)
@@ -1470,13 +1472,8 @@ class ConnectionManager:
             "local_model": settings.local_model,
             "cloud_model": settings.cloud_model,
             "ai_provider": settings.ai_provider,
-            "gemini_api_key": settings.gemini_api_key or "",
-            "openai_api_key": settings.openai_api_key or "",
-            "anthropic_api_key": settings.anthropic_api_key or "",
-            "groq_api_key": settings.groq_api_key or "",
-            "openrouter_api_key": settings.openrouter_api_key or "",
+            **_redacted_api_key_fields(settings),
             "custom_openai_base_url": getattr(settings, "custom_openai_base_url", None) or "",
-            "custom_openai_api_key": getattr(settings, "custom_openai_api_key", None) or "",
             "custom_openai_provider_name": getattr(settings, "custom_openai_provider_name", None) or "",
             "voice_persona": getattr(settings, "voice_persona", "JARVIS"),
             "voice_accent": settings.voice_accent,
@@ -1566,7 +1563,26 @@ manager = ConnectionManager()
 
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
-    session = await manager.connect(websocket)
+    from security.auth import (
+        WS_SUBPROTOCOL,
+        is_origin_allowed,
+        parse_subprotocol_header,
+        token_from_subprotocols,
+        verify_token,
+    )
+
+    origin = websocket.headers.get("origin")
+    protocols = parse_subprotocol_header(websocket.headers.get("sec-websocket-protocol"))
+    if not is_origin_allowed(origin):
+        logger.warning("Rejected WebSocket connection: origin not allowed", origin=origin)
+        await websocket.close(code=1008)
+        return
+    if WS_SUBPROTOCOL not in protocols or not verify_token(token_from_subprotocols(protocols)):
+        logger.warning("Rejected WebSocket connection: missing or invalid runtime token", origin=origin)
+        await websocket.close(code=1008)
+        return
+
+    session = await manager.connect(websocket, subprotocol=WS_SUBPROTOCOL)
     try:
         while True:
             data = await websocket.receive_json()

@@ -32,9 +32,10 @@ class MainActivity : BridgeActivity() {
         splashScreen.setOnExitAnimationListener { provider: SplashScreenViewProvider ->
             provider.remove()
         }
-        super.onCreate(savedInstanceState)
-        // Register native plugins so JS can call Capacitor.Plugins.RuntimeService
+        // Register native plugins before BridgeActivity.onCreate builds the bridge;
+        // plugins registered afterwards are not exposed to the WebView.
         registerPlugin(RuntimeServicePlugin::class.java)
+        super.onCreate(savedInstanceState)
         AndroidVoiceBridge.init(this)
         
         // Request necessary permissions at startup

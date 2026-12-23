@@ -19,6 +19,14 @@ import {
   Settings as SettingsIcon,
 } from "lucide-react";
 import { open as tauriOpen } from "@tauri-apps/plugin-shell";
+import { getRuntimeToken } from "../../lib/ipc";
+import { wsClient } from "../../lib/ws";
+
+/** Headers for the token-protected runtime /integrations endpoints. */
+async function runtimeAuthHeaders(extra: Record<string, string> = {}): Promise<Record<string, string>> {
+  const token = await getRuntimeToken().catch(() => null);
+  return token ? { ...extra, "X-OpenSarthi-Token": token } : extra;
+}
 
 interface IntegrationStatus {
   google_calendar: boolean;
@@ -220,7 +228,9 @@ export function IntegrationsPanel({ runtimePort }: IntegrationsPanelProps) {
   const fetchStatus = useCallback(async () => {
     if (!runtimePort) return;
     try {
-      const res = await fetch(`http://127.0.0.1:${runtimePort}/integrations/status`);
+      const res = await fetch(`http://127.0.0.1:${runtimePort}/integrations/status`, {
+        headers: await runtimeAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setStatus(data);
@@ -262,21 +272,23 @@ export function IntegrationsPanel({ runtimePort }: IntegrationsPanelProps) {
       });
     }
 
-    // Build query params as zero-latency fail-safe so OAuth start always receives fresh keys
-    const params = new URLSearchParams();
-    if (trimmedClientId) params.set("client_id", trimmedClientId);
-    if (trimmedClientSecret) params.set("client_secret", trimmedClientSecret);
-
-    const qs = params.toString();
-    const oauthUrl = `http://127.0.0.1:${runtimePort}/oauth/google/start${qs ? `?${qs}` : ""}`;
-
-    // Try opening via Tauri shell plugin in system browser, with fallback to window.open
-    try {
-      await tauriOpen(oauthUrl);
-    } catch (err) {
-      console.warn("Tauri shell open failed, falling back to window.open", err);
-      window.open(oauthUrl, "_blank");
-    }
+    // Ask the authenticated runtime session for a Google consent URL (with a one-time
+    // OAuth state) and open it in the system browser.
+    const unsubscribe = wsClient.on("google_oauth_url", async (msg) => {
+      unsubscribe();
+      const { auth_url: oauthUrl, error } = (msg.payload as { auth_url?: string | null; error?: string }) ?? {};
+      if (!oauthUrl) {
+        if (error) showSaved(error);
+        return;
+      }
+      try {
+        await tauriOpen(oauthUrl);
+      } catch (err) {
+        console.warn("Tauri shell open failed, falling back to window.open", err);
+        window.open(oauthUrl, "_blank");
+      }
+    });
+    wsClient.send("google_oauth_start", { open_in_client: true });
 
     // Auto-poll status every 2 seconds for 40 seconds to catch successful callback
     if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
@@ -295,7 +307,7 @@ export function IntegrationsPanel({ runtimePort }: IntegrationsPanelProps) {
     try {
       await fetch(`http://127.0.0.1:${runtimePort}/integrations/revoke`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await runtimeAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ integration: "google" }),
       });
       setStatus((s) => ({ ...s, google_calendar: false, google_gmail: false }));
@@ -309,7 +321,7 @@ export function IntegrationsPanel({ runtimePort }: IntegrationsPanelProps) {
     try {
       const res = await fetch(`http://127.0.0.1:${runtimePort}/integrations/social`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: await runtimeAuthHeaders({ "Content-Type": "application/json" }),
         body: JSON.stringify({ integration, ...data }),
       });
       if (res.ok) {

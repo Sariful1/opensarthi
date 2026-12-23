@@ -35,13 +35,19 @@ def load_tokens() -> Dict[str, Any]:
 
 
 def save_tokens(tokens: Dict[str, Any]):
-    """Save OAuth tokens to file."""
+    """Save OAuth tokens to file (owner read/write only)."""
+    import os
     global _oauth_tokens
     _oauth_tokens = tokens
     TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
     try:
-        with open(TOKEN_FILE, "w") as f:
+        fd = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
             json.dump(tokens, f)
+        try:
+            os.chmod(TOKEN_FILE, 0o600)
+        except OSError:
+            pass
     except Exception as e:
         logger.warning("Failed to save Google tokens", error=str(e))
 
@@ -89,6 +95,30 @@ def get_access_token() -> Optional[str]:
     return None
 
 
+_OAUTH_STATE_TTL_SECONDS = 600
+_pending_oauth_states: Dict[str, float] = {}
+
+
+def _new_oauth_state() -> str:
+    import secrets
+    import time
+    now = time.time()
+    for expired in [s for s, exp in _pending_oauth_states.items() if exp < now]:
+        _pending_oauth_states.pop(expired, None)
+    state = secrets.token_urlsafe(32)
+    _pending_oauth_states[state] = now + _OAUTH_STATE_TTL_SECONDS
+    return state
+
+
+def consume_oauth_state(state: Optional[str]) -> bool:
+    """Validate and invalidate a one-time OAuth `state` value (CSRF protection)."""
+    import time
+    if not state:
+        return False
+    expires_at = _pending_oauth_states.pop(state, None)
+    return expires_at is not None and expires_at >= time.time()
+
+
 def get_auth_url(client_id: Optional[str] = None, redirect_uri: Optional[str] = None) -> str:
     """Generate OAuth2 authorization URL."""
     from config import settings
@@ -105,6 +135,7 @@ def get_auth_url(client_id: Optional[str] = None, redirect_uri: Optional[str] = 
         "scope": scopes,
         "access_type": "offline",
         "prompt": "consent",
+        "state": _new_oauth_state(),
     }
     return f"https://accounts.google.com/o/oauth2/v2/auth?{urllib.parse.urlencode(params)}"
 
@@ -161,6 +192,16 @@ class _OAuthCallbackHandler(BaseHTTPRequestHandler):
             qs = urllib.parse.parse_qs(parsed.query)
             code = qs.get("code", [None])[0]
             error = qs.get("error", [None])[0]
+            state = qs.get("state", [None])[0]
+
+            if code and not error and not consume_oauth_state(state):
+                self.send_response(400)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.end_headers()
+                self.wfile.write(b"<!DOCTYPE html><html><head><meta charset='utf-8'><title>OpenSarthi</title></head>"
+                                 b"<body style='background:#07090f;color:#ff3b30;font-family:monospace;padding:40px;text-align:center'>"
+                                 b"<h2>// INVALID OR EXPIRED OAUTH REQUEST</h2><p>Start the Google authorization again from OpenSarthi settings.</p></body></html>")
+                return
 
             if error:
                 self.send_response(400)

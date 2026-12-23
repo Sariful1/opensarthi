@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 OpenSarthi is an autonomous, cross-platform, voice-first AI agent with desktop automation, mobile control, and system integration capabilities.
 
 - **Desktop Client**: Tauri v2 + React 19 + TypeScript + Vite 6 overlay HUD (Linux/Windows/macOS)
-- **Android App**: Capacitor + React 19 with Python embedded in-process via Chaquopy 14.0 (port 8765)
+- **Android App**: Capacitor + React 19 with Python embedded in-process via Chaquopy 17.0.0 (port 8765)
 - **Python AI Runtime Sidecar**: FastAPI + PydanticAI + LangGraph (Python 3.12) handling AI orchestration, tool execution (71 registered tools), 4-tier voice pipeline, long-term semantic memory, and WebSocket/OAuth communication
 
 ---
@@ -110,6 +110,7 @@ npm run build && npx cap sync android && cd android && ./gradlew installDebug --
 
 ### Dual Execution & Platform Model
 - **Desktop**: Tauri spawns the Python sidecar as an external process, reading `PORT:<num>` from stdout. OAuth loopback listener runs on `http://127.0.0.1:8765/oauth2callback`.
+- **Runtime authentication**: `/ws`, `/mcp/*`, `/integrations/*` and `/oauth/google/start` require a per-launch random token (`runtime/security/auth.py`). Desktop: the runtime prints `TOKEN:<t>` before `PORT:<n>`; the Tauri sidecar manager keeps it in memory (never logged) and exposes `get_runtime_token`. Android: `RuntimeService` generates the token and passes it to `start_server`; the WebView reads it via `RuntimeService.getAuthToken`. The WebSocket token travels in `Sec-WebSocket-Protocol` (`opensarthi.v1`, `opensarthi.token.<t>`). Stored API keys/tokens are never sent to clients (`settings_sync` key fields are empty; see `api_keys_configured`).
 - **Android**: Chaquopy embeds Python inside the APK in a foreground `RuntimeService` on port `8765`. `OPENSARTHI_PLATFORM=android` is set before imports to patch accessibility tools and native STT/TTS bridges.
 
 ### Core Execution Engines
@@ -126,7 +127,7 @@ npm run build && npx cap sync android && cd android && ./gradlew installDebug --
 
 ### 71-Tool Registry (`runtime/tools/registry.py`)
 - **Desktop UI (8)**: `click`, `type_text`, `press_key`, `open_app`, `focus_window`, `click_element`, `observe_desktop`, `scroll`
-- **System & Shell (1)**: `shell` (safety pattern filters, sudo password input request, bubblewrap sandbox profile support)
+- **System & Shell (1)**: `shell` (runs with user privileges — NOT sandboxed; catastrophic-pattern block list, mandatory user approval, sudo password passed via stdin only)
 - **Wait Utilities (2)**: `wait_for_window`, `wait_for_text` (OCR polling)
 - **Memory & Notes (5)**: `remember`, `recall`, `forget_memory`, `save_note`, `get_notes`
 - **Self-Improvement & Settings (2)**: `self_fix` (code rewrite + compile test + rollback), `update_settings` (voice/text config changes)

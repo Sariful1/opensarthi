@@ -13,7 +13,7 @@
 |-------|-------|
 | **Name** | OpenSarthi |
 | **Tagline** | AI-native Desktop & Android Agent — voice-first, autonomous, multi-platform |
-| **What it is** | An autonomous, voice-first AI agent that executes system-level tasks, controls apps, interacts with the screen, sandboxes shell commands, and responds to natural voice input — on Linux desktop and Android |
+| **What it is** | An autonomous, voice-first AI agent that executes system-level tasks, controls apps, interacts with the screen, gates shell commands behind user approval, and responds to natural voice input — on Linux desktop and Android |
 | **What it is NOT** | A chatbot, a browser extension, an Electron app, or a cloud-hosted service |
 | **Platforms** | Linux desktop (primary), Windows (in progress), Android (Capacitor + Chaquopy) |
 | **License** | See `LICENSE` at repo root |
@@ -154,7 +154,7 @@ opensarthi/
 │   ├── tools/
 │   │   ├── base.py                 # BaseTool ABC + RiskLevel enum + safe_execute
 │   │   ├── desktop.py              # click, type_text, press_key, open_app, click_element, focus_window, scroll
-│   │   ├── system.py               # shell (bubblewrap-sandboxed)
+│   │   ├── system.py               # shell (NOT sandboxed; block list + user approval)
 │   │   ├── wait_tools.py           # wait_for_window, wait_for_text
 │   │   ├── memory.py               # remember, recall, forget_memory tools
 │   │   ├── notes.py                # save_note, get_notes tools

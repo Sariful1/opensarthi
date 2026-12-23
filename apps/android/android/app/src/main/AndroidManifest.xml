@@ -9,10 +9,8 @@
     <!-- Voice: microphone for STT via Android SpeechRecognizer -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
-    <!-- Screen observation: for observe_screen tool via MediaProjection -->
-    <!-- Note: MediaProjection requires user consent dialog at runtime -->
+    <!-- Foreground service: RuntimeService keeps the Python runtime alive (dataSync type) -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <!-- Notification: for foreground service controls (Android 13+) -->
@@ -43,7 +41,8 @@
 
     <application
         android:name=".OpenSarthiApp"
-        android:allowBackup="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"

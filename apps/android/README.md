@@ -25,8 +25,10 @@ The Android app is a **Capacitor** wrapper around the same React UI used on desk
 
 ### Prerequisites
 
-- Node.js ≥ 18 + pnpm
-- Android SDK (API 34+), JDK 17
+- Node.js ≥ 18 + pnpm 9 (verified: Node 24.22.3, pnpm 9.15.9)
+- Android SDK platform 34 + build-tools 34 (Gradle 8.2.1 wrapper / AGP 8.2.1), JDK 17
+- Python 3.12 on the build machine for Chaquopy 17.0.0 (`python3.12` on `PATH`, or pass
+  `-Popensarthi.buildPython=/path/to/python3.12` / set `OPENSARTHI_BUILD_PYTHON`)
 - Connected Android device (API 29+) or emulator
 
 ### Full build
@@ -39,7 +41,8 @@ pnpm install
 cd apps/android
 npm run build
 
-# 3. Sync to Android native project
+# 3. Sync to Android native project (required: generates capacitor-cordova-android-plugins/
+#    and the Capacitor assets that Gradle expects; both are gitignored)
 npx cap sync android
 
 # 4. Install on device

@@ -233,7 +233,13 @@ def save_settings_to_env(
     if linkedin_access_token is not None: settings.linkedin_access_token = linkedin_access_token
 
     USER_CONFIG_ENV.parent.mkdir(parents=True, exist_ok=True)
-    with open(USER_CONFIG_ENV, "w") as f:
+    # The .env file stores API keys/tokens: create it owner read/write only.
+    _env_fd = os.open(USER_CONFIG_ENV, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.chmod(USER_CONFIG_ENV, 0o600)
+    except OSError:
+        pass
+    with os.fdopen(_env_fd, "w") as f:
         f.write(f"LOCAL_MODEL={settings.local_model}\n")
         f.write(f"CLOUD_MODEL={settings.cloud_model}\n")
         f.write(f"AI_PROVIDER={settings.ai_provider}\n")
@@ -332,3 +338,27 @@ def get_active_api_key() -> str | None:
     elif provider == "custom_openai":
         return settings.custom_openai_api_key
     return None
+
+
+_API_KEY_FIELDS = (
+    ("gemini_api_key", "gemini"),
+    ("openai_api_key", "openai"),
+    ("anthropic_api_key", "anthropic"),
+    ("groq_api_key", "groq"),
+    ("openrouter_api_key", "openrouter"),
+    ("custom_openai_api_key", "custom_openai"),
+)
+
+
+def redacted_api_key_fields(settings_obj=None) -> dict:
+    """
+    Provider API key fields for client-bound payloads (e.g. settings_sync). Stored keys
+    are never sent: key fields are empty strings (the frontend treats empty as "keep the
+    stored key") and `api_keys_configured` reports which providers have a key.
+    """
+    settings_obj = settings_obj if settings_obj is not None else settings
+    payload = {field: "" for field, _ in _API_KEY_FIELDS}
+    payload["api_keys_configured"] = {
+        name: bool(getattr(settings_obj, field, None)) for field, name in _API_KEY_FIELDS
+    }
+    return payload

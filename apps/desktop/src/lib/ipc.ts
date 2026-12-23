@@ -14,6 +14,10 @@ export const toggleMicrophone = (active: boolean) =>
 export const getRuntimePort = () =>
   invoke<number>("get_runtime_port");
 
+/** Get the per-launch runtime auth token (null until the sidecar reports it). */
+export const getRuntimeToken = () =>
+  invoke<string | null>("get_runtime_token");
+
 /** Show or hide the main window. */
 export const setWindowVisible = (visible: boolean) =>
   invoke<void>("set_window_visible", { visible });

@@ -69,7 +69,12 @@ class BaseTool(ABC):
             if field not in args or args[field] is None or args[field] == "":
                 return ToolResult.fail(f"Missing or empty required argument: '{field}'", retryable=True)
 
-        if self.risk_level == RiskLevel.DANGEROUS and permission_manager:
+        if self.risk_level == RiskLevel.DANGEROUS:
+            if permission_manager is None or not hasattr(permission_manager, "request_permission"):
+                return ToolResult.fail(
+                    "This action requires interactive user approval, but no approval channel is available.",
+                    retryable=False,
+                )
             approved = await permission_manager.request_permission(self.name, args)
             if not approved:
                 return ToolResult.fail("User denied permission.", retryable=False)

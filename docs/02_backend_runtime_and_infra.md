@@ -263,7 +263,7 @@ Key registry functions:
 
 **Desktop Automation (8 tools):** `click`, `type_text`, `press_key`, `open_app`, `focus_window`, `click_element`, `observe_desktop`, `scroll`
 
-**System (1):** `shell` — executes arbitrary shell commands. On Linux, wrapped with `bubblewrap` when available for filesystem sandboxing. Streaming output sent via `shell_output` WebSocket events.
+**System (1):** `shell` — executes arbitrary shell commands. Runs with the user's privileges and is **not sandboxed** (`security/sandbox.py` exists but is not wired in); protection is the blocked-pattern list plus mandatory user approval. Streaming output sent via `shell_output` WebSocket events.
 
 **Wait Utilities (2):** `wait_for_window` (polls `wmctrl`/AT-SPI), `wait_for_text` (polls OCR via pytesseract)
 

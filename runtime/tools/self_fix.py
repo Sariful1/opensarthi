@@ -9,6 +9,35 @@ _file_dir = os.path.dirname(os.path.abspath(__file__))
 _runtime_dir = os.path.dirname(_file_dir)
 WORKSPACE_ROOT = os.path.dirname(_runtime_dir)
 
+# Self-fix may only rewrite application source files inside these workspace directories.
+ALLOWED_FIX_DIRS = ("runtime", os.path.join("apps", "desktop", "src"), os.path.join("apps", "android", "src"))
+ALLOWED_FIX_EXTENSIONS = (".py", ".ts", ".tsx", ".js", ".jsx", ".css")
+
+
+def resolve_fix_target(target_file: str):
+    """
+    Resolve a workspace-relative path for self_fix.
+    Returns (absolute_path, None) when allowed, or (None, error_message) when rejected.
+    """
+    if not target_file or "\x00" in target_file:
+        return None, "Invalid target_file"
+    normalized = target_file.replace("\\", "/")
+    if os.path.isabs(target_file) or normalized.startswith("/") or (len(normalized) > 1 and normalized[1] == ":"):
+        return None, "Absolute paths are not allowed; use a path relative to the workspace root"
+    if ".." in normalized.split("/"):
+        return None, "Path traversal ('..') is not allowed"
+    basename = os.path.basename(normalized)
+    if basename.startswith(".env") or not basename.endswith(ALLOWED_FIX_EXTENSIONS):
+        return None, f"Only source files with extensions {', '.join(ALLOWED_FIX_EXTENSIONS)} can be modified"
+
+    root = os.path.realpath(WORKSPACE_ROOT)
+    resolved = os.path.realpath(os.path.join(root, normalized))
+    for allowed in ALLOWED_FIX_DIRS:
+        allowed_root = os.path.join(root, allowed)
+        if os.path.commonpath([resolved, allowed_root]) == allowed_root:
+            return resolved, None
+    return None, "target_file must be inside runtime/, apps/desktop/src/ or apps/android/src/"
+
 class SelfFixTool(BaseTool):
     name = "self_fix"
     description = (
@@ -35,8 +64,10 @@ class SelfFixTool(BaseTool):
         if not target_file:
             return ToolResult.fail("Missing target_file parameter", retryable=False)
 
-        filepath = os.path.join(WORKSPACE_ROOT, target_file)
-        if not os.path.exists(filepath):
+        filepath, path_error = resolve_fix_target(target_file)
+        if path_error:
+            return ToolResult.fail(f"Rejected target_file: {path_error}", retryable=False)
+        if not os.path.isfile(filepath):
             return ToolResult.fail(f"Target file {target_file} not found in workspace", retryable=False)
 
         try:

@@ -33,6 +33,16 @@ pub fn spawn(app: &AppHandle) {
                 CommandEvent::Stdout(line) => {
                     let line = String::from_utf8_lossy(&line);
                     let line = line.trim();
+
+                    // Runtime auth token: keep it in memory only, never log or emit it.
+                    if let Some(token) = line.strip_prefix("TOKEN:") {
+                        if let Ok(mut slot) = state.runtime_token.lock() {
+                            *slot = Some(token.to_string());
+                        }
+                        info!("Runtime sidecar auth token received");
+                        continue;
+                    }
+
                     info!("Sidecar [stdout]: {}", line);
                     let _ = app_clone.emit("runtime:stdout", line.to_string());
                     
@@ -54,6 +64,9 @@ pub fn spawn(app: &AppHandle) {
                 CommandEvent::Terminated(payload) => {
                     error!("Sidecar terminated with payload: {:?}", payload);
                     state.runtime_port.store(0, Ordering::Relaxed);
+                    if let Ok(mut slot) = state.runtime_token.lock() {
+                        *slot = None;
+                    }
                     let _ = app_clone.emit("runtime:crashed", format!("{:?}", payload));
                     // Depending on payload, we could restart it here
                 }

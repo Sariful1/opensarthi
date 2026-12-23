@@ -411,7 +411,7 @@ All tools registered in `tools/registry.py` with `validate_registry()` at import
 | Category | Tools |
 |----------|-------|
 | **Desktop Automation (8)** | `click`, `type_text`, `press_key`, `open_app`, `focus_window`, `click_element`, `observe_desktop`, `scroll` |
-| **System** | `shell` (bubblewrap-sandboxed on Linux) |
+| **System** | `shell` (not sandboxed; block list + mandatory user approval) |
 | **Wait Utilities** | `wait_for_window`, `wait_for_text` (OCR polling via pytesseract) |
 | **Memory** | `remember`, `recall`, `forget_memory` |
 | **Notes** | `save_note`, `get_notes` |
@@ -628,7 +628,7 @@ runtime/
 ├── tools/
 │   ├── base.py           # BaseTool abstract class, RiskLevel enum, ToolDomain enum
 │   ├── desktop.py        # click, type_text, open_app, focus_window, click_element, observe_desktop
-│   ├── system.py         # ShellTool (bubblewrap-sandboxed)
+│   ├── system.py         # ShellTool (not sandboxed; block list + approval)
 │   ├── wait_tools.py     # wait_for_window, wait_for_text
 │   ├── memory.py         # remember, recall, forget_memory
 │   ├── notes.py          # save_note, get_notes

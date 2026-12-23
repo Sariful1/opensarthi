@@ -26,6 +26,18 @@ All messages use a JSON envelope:
 
 The WebSocket endpoint is `ws://127.0.0.1:<PORT>/ws` where `PORT` is dynamically negotiated at startup.
 
+### Connection authentication
+
+Every connection must present the per-launch runtime token (see `runtime/security/auth.py`) as WebSocket subprotocols:
+
+```js
+new WebSocket(`ws://127.0.0.1:${port}/ws`, ["opensarthi.v1", `opensarthi.token.${token}`]);
+```
+
+- The server accepts with subprotocol `opensarthi.v1`; connections without a valid token, or from a browser `Origin` other than the app origins (`tauri://localhost`, `http(s)://tauri.localhost`, `http(s)://localhost`, `capacitor://localhost`, loopback dev servers), are closed with code `1008` before acceptance.
+- Desktop obtains the token through the Tauri `get_runtime_token` command; Android through the `RuntimeService.getAuthToken` Capacitor plugin method.
+- `settings_sync` never contains stored API keys: `*_api_key` fields are always `""` and `api_keys_configured` (e.g. `{"gemini": true}`) reports which keys exist. `integrations_status_response` contains only connection booleans and non-secret identifiers.
+
 ---
 
 ## Client → Server Messages
