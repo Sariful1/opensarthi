@@ -16,7 +16,7 @@ _PROVIDER_KEY_FIELDS = {
 }
 
 
-def _key_or_stored(request: Request, provider: str, api_key: Optional[str]) -> Optional[str]:
+def _key_or_stored(request: Request, provider: str, api_key: Optional[str], base_url: Optional[str] = None) -> Optional[str]:
     """
     Use the explicitly supplied key; otherwise fall back to the key stored in the runtime,
     but only for authenticated app clients. Stored keys are used server-side only and are
@@ -28,6 +28,11 @@ def _key_or_stored(request: Request, provider: str, api_key: Optional[str]) -> O
     if not (is_origin_allowed(request.headers.get("origin")) and verify_token(token_from_request(request))):
         return api_key
     from config import settings
+    if provider == "custom_openai":
+        # Never send the stored custom key to an endpoint other than the saved one.
+        saved_url = (getattr(settings, "custom_openai_base_url", None) or "").strip().rstrip("/")
+        if not saved_url or (base_url or "").strip().rstrip("/") != saved_url:
+            return api_key
     field = _PROVIDER_KEY_FIELDS.get(provider)
     return (getattr(settings, field, None) or None) if field else api_key
 
@@ -49,7 +54,7 @@ async def list_models(
     directly (avoids CSP issues in the AppImage).
     """
     provider = provider.lower()
-    api_key = _key_or_stored(request, provider, api_key)
+    api_key = _key_or_stored(request, provider, api_key, base_url)
 
     if provider == "ollama":
         ollama_url = (base_url or "http://127.0.0.1:11434").rstrip("/")
@@ -218,7 +223,7 @@ async def validate_api_key(
     Returns { valid: bool, message: str, models: [...] }
     """
     provider = provider.lower()
-    api_key = _key_or_stored(request, provider, api_key)
+    api_key = _key_or_stored(request, provider, api_key, base_url)
 
     if provider == "google":
         if not api_key:

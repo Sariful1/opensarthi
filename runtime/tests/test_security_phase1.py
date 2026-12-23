@@ -233,6 +233,22 @@ class TestIntegrationEndpoints(_AppTestCase):
         finally:
             settings.groq_api_key = original
 
+    def test_stored_custom_key_not_sent_to_unsaved_endpoint(self):
+        from starlette.requests import Request
+        from api.routes import _key_or_stored
+        from config import settings
+        original = (settings.custom_openai_api_key, settings.custom_openai_base_url)
+        scope = {"type": "http", "headers": [(b"x-opensarthi-token", get_runtime_token().encode())]}
+        try:
+            settings.custom_openai_api_key = "custom-STORED"
+            settings.custom_openai_base_url = "http://localhost:20128/v1"
+            req = Request(scope)
+            self.assertEqual(_key_or_stored(req, "custom_openai", None, "http://localhost:20128/v1/"), "custom-STORED")
+            self.assertIsNone(_key_or_stored(req, "custom_openai", None, "https://attacker.example/v1"))
+            self.assertIsNone(_key_or_stored(req, "custom_openai", None, None))
+        finally:
+            settings.custom_openai_api_key, settings.custom_openai_base_url = original
+
     def test_cors_does_not_allow_foreign_origins(self):
         r = self.client.options("/health", headers={"Origin": "https://evil.example",
                                                     "Access-Control-Request-Method": "GET"})
