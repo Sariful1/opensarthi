@@ -142,7 +142,7 @@ class UpdateSettingsTool(BaseTool):
 
     async def execute(self, args: dict, permission_manager=None) -> ToolResult:
         """Apply each provided setting field, persist, and broadcast settings_sync."""
-        from config import settings, save_settings_to_env
+        from config import settings, save_settings_to_env, redacted_api_key_fields
         import os
 
         if not args:
@@ -317,11 +317,7 @@ class UpdateSettingsTool(BaseTool):
                     "local_model": settings.local_model,
                     "cloud_model": settings.cloud_model,
                     "ai_provider": settings.ai_provider,
-                    "gemini_api_key": settings.gemini_api_key or "",
-                    "openai_api_key": settings.openai_api_key or "",
-                    "anthropic_api_key": settings.anthropic_api_key or "",
-                    "groq_api_key": settings.groq_api_key or "",
-                    "openrouter_api_key": settings.openrouter_api_key or "",
+                    **redacted_api_key_fields(settings),
                     "voice_persona": getattr(settings, "voice_persona", "JARVIS"),
                     "voice_accent": settings.voice_accent,
                     "voice_speed": settings.voice_speed,

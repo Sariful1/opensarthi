@@ -338,3 +338,27 @@ def get_active_api_key() -> str | None:
     elif provider == "custom_openai":
         return settings.custom_openai_api_key
     return None
+
+
+_API_KEY_FIELDS = (
+    ("gemini_api_key", "gemini"),
+    ("openai_api_key", "openai"),
+    ("anthropic_api_key", "anthropic"),
+    ("groq_api_key", "groq"),
+    ("openrouter_api_key", "openrouter"),
+    ("custom_openai_api_key", "custom_openai"),
+)
+
+
+def redacted_api_key_fields(settings_obj=None) -> dict:
+    """
+    Provider API key fields for client-bound payloads (e.g. settings_sync). Stored keys
+    are never sent: key fields are empty strings (the frontend treats empty as "keep the
+    stored key") and `api_keys_configured` reports which providers have a key.
+    """
+    settings_obj = settings_obj if settings_obj is not None else settings
+    payload = {field: "" for field, _ in _API_KEY_FIELDS}
+    payload["api_keys_configured"] = {
+        name: bool(getattr(settings_obj, field, None)) for field, name in _API_KEY_FIELDS
+    }
+    return payload

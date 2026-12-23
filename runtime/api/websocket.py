@@ -27,27 +27,7 @@ from voice.native_audio import NativeAudioState, get_native_audio_pipeline
 logger = structlog.get_logger()
 router = APIRouter()
 
-_API_KEY_FIELDS = (
-    ("gemini_api_key", "gemini"),
-    ("openai_api_key", "openai"),
-    ("anthropic_api_key", "anthropic"),
-    ("groq_api_key", "groq"),
-    ("openrouter_api_key", "openrouter"),
-    ("custom_openai_api_key", "custom_openai"),
-)
-
-
-def _redacted_api_key_fields(settings) -> dict:
-    """
-    Never send stored provider API keys to clients. Key fields are sent as empty
-    strings (the frontend treats empty as "keep the stored key") and
-    `api_keys_configured` reports which providers have a key on the backend.
-    """
-    payload = {field: "" for field, _ in _API_KEY_FIELDS}
-    payload["api_keys_configured"] = {
-        name: bool(getattr(settings, field, None)) for field, name in _API_KEY_FIELDS
-    }
-    return payload
+from config import redacted_api_key_fields as _redacted_api_key_fields
 
 class Session:
     def __init__(self, websocket: WebSocket):

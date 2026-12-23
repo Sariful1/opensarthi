@@ -119,6 +119,29 @@ class TestWebSocketAuth(_AppTestCase):
                 setattr(settings, k, v)
 
 
+class TestSettingsToolRedaction(unittest.TestCase):
+    def test_conversational_settings_update_does_not_broadcast_keys(self):
+        from config import settings
+        from tools.settings_tool import UpdateSettingsTool
+        original_key, original_name = settings.gemini_api_key, settings.user_name
+        ws = MagicMock(spec=["send_message", "request_permission"])
+        ws.send_message = AsyncMock()
+        ws.request_permission = AsyncMock(return_value=True)
+        try:
+            settings.gemini_api_key = "gem-SECRET-BROADCAST"
+            with patch("config.save_settings_to_env"):
+                result = asyncio.run(UpdateSettingsTool().execute({"user_name": "Kyra"}, permission_manager=ws))
+            self.assertTrue(result.success)
+            ws.send_message.assert_awaited()
+            msg_type, payload = ws.send_message.await_args.args[:2]
+            self.assertEqual(msg_type, "settings_sync")
+            self.assertNotIn("gem-SECRET-BROADCAST", str(payload))
+            self.assertEqual(payload["gemini_api_key"], "")
+            self.assertTrue(payload["api_keys_configured"]["gemini"])
+        finally:
+            settings.gemini_api_key, settings.user_name = original_key, original_name
+
+
 class TestMcpSecurity(_AppTestCase):
     def test_requires_token(self):
         self.assertEqual(self.client.get("/mcp/tools/list").status_code, 401)
