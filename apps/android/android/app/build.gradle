@@ -2,6 +2,11 @@ apply plugin: 'com.android.application'
 apply plugin: 'kotlin-android'
 apply plugin: 'com.chaquo.python'
 
+// Host Python 3.12 used by Chaquopy at build time (pip resolution + bytecode compilation).
+// Defaults to Chaquopy's own discovery (`python3.12` on PATH). Override with
+// `-Popensarthi.buildPython=/path/to/python3.12` or OPENSARTHI_BUILD_PYTHON.
+def chaquopyBuildPython = project.findProperty("opensarthi.buildPython") ?: System.getenv("OPENSARTHI_BUILD_PYTHON")
+
 android {
     namespace "dev.opensarthi.android"
     compileSdk rootProject.ext.compileSdkVersion
@@ -19,10 +24,13 @@ android {
         }
 
         python {
-            buildPython "/home/kartikk/.pyenv/versions/3.12.10/bin/python"
+            if (chaquopyBuildPython) {
+                buildPython chaquopyBuildPython
+            }
             version "3.12"
             pip {
-                options "--extra-index-url", "https://eutalix.github.io/android-pydantic-core/", "--find-links", "/mnt/kartik/ai_desktop_agent_assistant/opensarthi/apps/android/android/app/libs/wheels"
+                // Prebuilt Android pydantic-core wheels are vendored in app/libs/wheels.
+                options "--extra-index-url", "https://eutalix.github.io/android-pydantic-core/", "--find-links", file("libs/wheels").absolutePath
                 install "fastapi==0.136.3"
                 install "uvicorn==0.48.0"
                 install "pydantic==2.13.3"

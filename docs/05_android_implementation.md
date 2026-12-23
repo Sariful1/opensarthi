@@ -97,6 +97,20 @@ chaquopy {
 
 Packages that have native `.so` extensions must have ARM64 wheels available on PyPI or be pre-built.
 
+### Android Python dependency support (Chaquopy 17.0.0, Python 3.12)
+
+| Feature | Package(s) | Android status |
+|---------|------------|----------------|
+| Runtime server | fastapi, uvicorn, pydantic, pydantic-settings, structlog, python-dotenv, aiofiles, httpx | Installed (pure Python; `pydantic-core` from vendored `app/libs/wheels` / android-pydantic-core index) |
+| Planner | pydantic-ai-slim | Installed |
+| Google Gemini provider | google-genai | Installed |
+| Groq provider | groq | Installed |
+| OpenAI / OpenRouter / custom OpenAI-compatible providers | `openai` (needs native `jiter`) | **Not supported** — no Android `jiter` wheel on PyPI or the Chaquopy index |
+| Anthropic provider | `anthropic` (needs native `jiter`) | **Not supported** — same `jiter` blocker |
+| LangGraph engine / supervisor | langgraph, langchain-core | Disabled on Android (`USE_LANGGRAPH=False`, `USE_SUPERVISOR=False` in `main_android.py`) |
+| Desktop voice stack (PyAudio, faster-whisper, Silero/ONNX, Kokoro) | — | Not used; Android uses the native `AndroidVoiceBridge` |
+| Screenshot downscaling / dashboard QR | Pillow, qrcode | Installed |
+
 ---
 
 ## Project Structure
@@ -133,9 +147,12 @@ apps/android/
 
 | Tool | Version |
 |------|---------|
-| Node.js | ≥ 18 |
-| pnpm | ≥ 9 |
-| Android SDK | API 34+ |
+| Node.js | ≥ 18 (verified with 24.22.3) |
+| pnpm | ≥ 9 (verified with 9.15.9) |
+| Android SDK | platform 34, build-tools 34 (`compileSdk`/`targetSdk` 34) |
+| Gradle / AGP | 8.2.1 wrapper / 8.2.1 (pinned in repo) |
+| Chaquopy | 17.0.0 |
+| Python (build host) | 3.12 — `python3.12` on `PATH`, or `-Popensarthi.buildPython=…` / `OPENSARTHI_BUILD_PYTHON` |
 | JDK | 17 |
 | Android device/emulator | API 29+ |
 
