@@ -18,9 +18,13 @@ logger = structlog.get_logger()
 @asynccontextmanager
 async def lifespan(application: FastAPI):
     # ── Startup ──────────────────────────────────────────────────────────────
+    # On Android this FastAPI app itself listens on 8765 and serves /oauth2callback, so a
+    # separate loopback listener would take the port and make uvicorn fail to bind.
     try:
-        from tools.google_tools import start_oauth_callback_server
-        start_oauth_callback_server(8765)
+        import os
+        if os.environ.get("OPENSARTHI_PLATFORM") != "android":
+            from tools.google_tools import start_oauth_callback_server
+            start_oauth_callback_server(8765)
     except Exception as e:
         logger.warning("Failed to initialize background OAuth callback server", error=str(e))
     yield
