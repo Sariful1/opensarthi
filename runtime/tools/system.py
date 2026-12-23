@@ -76,7 +76,8 @@ class ShellTool(BaseTool):
             )
             if password:
                 askpass_dir = _create_sudo_askpass(password)
-                command = re.sub(r'\bsudo\b(?!\s+-A\b)', "sudo -A", command)
+                # sudo rejects -A together with -S, so replace an explicit -S.
+                command = re.sub(r'\bsudo\b(?:\s+-S\b)?(?!\s+-A\b)', "sudo -A", command)
 
         # Retrieve the log_action callback for streaming shell output lines
         log_action: Optional[Callable] = None

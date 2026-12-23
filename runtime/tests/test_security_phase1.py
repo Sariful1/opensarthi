@@ -308,6 +308,20 @@ class TestShellSecurity(unittest.TestCase):
         self.assertEqual(seen["mode"], 0o700)
         self.assertFalse(os.path.exists(seen["askpass"]), "askpass helper must be removed after execution")
 
+    def test_explicit_sudo_stdin_flag_is_replaced(self):
+        from tools.system import ShellTool
+        pm = MagicMock(spec=["request_user_input"])
+        pm.request_user_input = AsyncMock(return_value="pw")
+
+        async def run():
+            with patch("asyncio.create_subprocess_shell", new=AsyncMock(return_value=_FakeProc())) as spawn:
+                await ShellTool().execute({"command": "sudo -S apt update && sudo -A ls"}, permission_manager=pm)
+                return spawn
+
+        command = asyncio.run(run()).call_args.args[0]
+        self.assertNotIn("-S", command)
+        self.assertEqual(command, "sudo -A apt update && sudo -A ls")
+
     def test_dangerous_tool_requires_approval_channel(self):
         from tools.system import ShellTool
 
