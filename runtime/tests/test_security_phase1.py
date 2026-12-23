@@ -207,6 +207,32 @@ class TestIntegrationEndpoints(_AppTestCase):
         self.assertEqual(r.status_code, 200)
         self.assertNotIn("telegram_bot_token", r.json())
 
+    def test_stored_key_fallback_requires_token(self):
+        from config import settings
+        original = settings.groq_api_key
+        seen = []
+
+        class _Resp:
+            status_code = 401
+            def json(self):
+                return {}
+
+        async def fake_get(self, url, headers=None, **kwargs):
+            seen.append((headers or {}).get("Authorization", ""))
+            return _Resp()
+
+        try:
+            settings.groq_api_key = "gsk-STORED-SECRET"
+            with patch("httpx.AsyncClient.get", new=fake_get):
+                r = self.client.get("/validate_key", params={"provider": "groq"})
+                self.assertNotIn("gsk-STORED-SECRET", " ".join(seen))
+                seen.clear()
+                r = self.client.get("/validate_key", params={"provider": "groq"}, headers=_auth_headers())
+            self.assertIn("gsk-STORED-SECRET", " ".join(seen))
+            self.assertNotIn("gsk-STORED-SECRET", r.text)
+        finally:
+            settings.groq_api_key = original
+
     def test_cors_does_not_allow_foreign_origins(self):
         r = self.client.options("/health", headers={"Origin": "https://evil.example",
                                                     "Access-Control-Request-Method": "GET"})

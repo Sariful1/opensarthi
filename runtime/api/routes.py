@@ -6,6 +6,31 @@ from security.auth import require_runtime_token
 
 router = APIRouter()
 
+_PROVIDER_KEY_FIELDS = {
+    "google": "gemini_api_key",
+    "openai": "openai_api_key",
+    "anthropic": "anthropic_api_key",
+    "groq": "groq_api_key",
+    "openrouter": "openrouter_api_key",
+    "custom_openai": "custom_openai_api_key",
+}
+
+
+def _key_or_stored(request: Request, provider: str, api_key: Optional[str]) -> Optional[str]:
+    """
+    Use the explicitly supplied key; otherwise fall back to the key stored in the runtime,
+    but only for authenticated app clients. Stored keys are used server-side only and are
+    never returned to the client.
+    """
+    if api_key:
+        return api_key
+    from security.auth import is_origin_allowed, token_from_request, verify_token
+    if not (is_origin_allowed(request.headers.get("origin")) and verify_token(token_from_request(request))):
+        return api_key
+    from config import settings
+    field = _PROVIDER_KEY_FIELDS.get(provider)
+    return (getattr(settings, field, None) or None) if field else api_key
+
 @router.get("/health")
 async def health_check():
     return {"status": "ok", "service": "opensarthi-runtime"}
@@ -13,6 +38,7 @@ async def health_check():
 
 @router.get("/models")
 async def list_models(
+    request: Request,
     provider: str = Query(..., description="Provider: ollama | openai | openrouter | google | anthropic | groq | custom_openai"),
     api_key: Optional[str] = Query(None, description="API key (required for cloud providers)"),
     base_url: Optional[str] = Query(None, description="Base URL (for custom_openai / ollama)"),
@@ -23,6 +49,7 @@ async def list_models(
     directly (avoids CSP issues in the AppImage).
     """
     provider = provider.lower()
+    api_key = _key_or_stored(request, provider, api_key)
 
     if provider == "ollama":
         ollama_url = (base_url or "http://127.0.0.1:11434").rstrip("/")
@@ -181,6 +208,7 @@ async def list_models(
 
 @router.get("/validate_key")
 async def validate_api_key(
+    request: Request,
     provider: str = Query(..., description="Provider name"),
     api_key: Optional[str] = Query(None, description="API key to validate"),
     base_url: Optional[str] = Query(None, description="Base URL (for custom_openai)"),
@@ -190,6 +218,7 @@ async def validate_api_key(
     Returns { valid: bool, message: str, models: [...] }
     """
     provider = provider.lower()
+    api_key = _key_or_stored(request, provider, api_key)
 
     if provider == "google":
         if not api_key:

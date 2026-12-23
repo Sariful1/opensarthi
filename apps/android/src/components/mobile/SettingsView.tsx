@@ -1,6 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
 import { X, Save, Volume2, Palette, Cpu, Bell, User, CheckCircle2, RefreshCw, Globe, Tag, Trash2 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { getRuntimeAuthToken } from "../../lib/native";
+
+/** Lets the runtime use its stored provider key when the key field is left empty. */
+async function runtimeAuthHeaders(): Promise<Record<string, string>> {
+  const token = await getRuntimeAuthToken();
+  return token ? { "X-OpenSarthi-Token": token } : {};
+}
 import {
   PROVIDER_MODELS,
   PROVIDER_LABELS,
@@ -347,7 +354,7 @@ export function SettingsView({
       const params = new URLSearchParams({ provider });
       if (effectiveKey) params.set("api_key", effectiveKey);
       if (isCustomOpenai || isLocal) params.set("base_url", effectiveBaseUrl);
-      const res = await fetch(`${base}/models?${params}`, { signal: AbortSignal.timeout(5000) });
+      const res = await fetch(`${base}/models?${params}`, { headers: await runtimeAuthHeaders(), signal: AbortSignal.timeout(5000) });
       if (res.ok) {
         const data: { models: FetchedModel[]; source: string } = await res.json();
         if (data.models && data.models.length > 0) {
@@ -413,7 +420,7 @@ export function SettingsView({
       const params = new URLSearchParams({ provider });
       if (effectiveKey) params.set("api_key", effectiveKey);
       if (isCustomOpenai || isLocal) params.set("base_url", effectiveBaseUrl);
-      const res = await fetch(`${base}/validate_key?${params}`, { signal: AbortSignal.timeout(6000) });
+      const res = await fetch(`${base}/validate_key?${params}`, { headers: await runtimeAuthHeaders(), signal: AbortSignal.timeout(6000) });
       if (res.ok) {
         const data: { valid: boolean; message: string; models: FetchedModel[] } = await res.json();
         if (data.valid) {

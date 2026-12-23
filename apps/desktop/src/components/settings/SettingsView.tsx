@@ -5,6 +5,13 @@ import { playCue } from "../../hooks/useAudioCues";
 import { useAssistantStore } from "../../stores/assistantStore";
 import { IntegrationsPanel } from "./IntegrationsPanel";
 import { wsClient } from "../../lib/ws";
+import { getRuntimeToken } from "../../lib/ipc";
+
+/** Lets the runtime use its stored provider key when the key field is left empty. */
+async function runtimeAuthHeaders(): Promise<Record<string, string>> {
+  const token = await getRuntimeToken().catch(() => null);
+  return token ? { "X-OpenSarthi-Token": token } : {};
+}
 import { useModalFocusTrap } from "../../hooks/useModalFocusTrap";
 import { HudCorners } from "../assistant/HudCorners";
 import {
@@ -367,7 +374,7 @@ export function SettingsView({
         if (isCustomOpenai || provider === "ollama") {
           params.set("base_url", effectiveBaseUrl);
         }
-        const res = await fetch(`http://127.0.0.1:${runtimePort}/models?${params}`);
+        const res = await fetch(`http://127.0.0.1:${runtimePort}/models?${params}`, { headers: await runtimeAuthHeaders() });
         if (res.ok) {
           const data: { models: FetchedModel[]; source: string } = await res.json();
           if (data.models && data.models.length > 0) {
@@ -479,7 +486,7 @@ export function SettingsView({
         if (isCustomOpenai || provider === "ollama") {
           params.set("base_url", effectiveBaseUrl);
         }
-        const res = await fetch(`http://127.0.0.1:${runtimePort}/validate_key?${params}`);
+        const res = await fetch(`http://127.0.0.1:${runtimePort}/validate_key?${params}`, { headers: await runtimeAuthHeaders() });
         if (res.ok) {
           const data: { valid: boolean; message: string; models: { value: string; label: string }[] } = await res.json();
           if (data.valid) {
