@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { wsClient } from "../lib/ws";
+import { getRuntimeToken } from "../lib/ipc";
 import { useAssistantStore } from "../stores/assistantStore";
 import { usePermissionStore } from "../stores/permissionStore";
 import { playCue } from "./useAudioCues";
@@ -28,7 +29,7 @@ export function useWebSocket(port: number | null) {
     store.addActivityLog("SYS: Checking system dependencies...");
     store.addActivityLog("SYS: Dependencies verified successfully.");
     store.addActivityLog("SYS: Connecting to Python runtime...");
-    wsClient.connect(port);
+    wsClient.connect(port, getRuntimeToken);
 
     const unsubs = [
       wsClient.on("session_state", (msg) => {
@@ -350,15 +351,17 @@ export function useWebSocket(port: number | null) {
           store.setRemoteDashboardEnabled(p.remote_dashboard_enabled);
         }
 
+        // The runtime never sends stored API keys (they arrive as ""); keep any key
+        // already known locally (e.g. just entered in onboarding/settings).
         store.setAllApiKeys({
-          gemini: p.gemini_api_key || "",
-          openai: p.openai_api_key || "",
-          anthropic: p.anthropic_api_key || "",
-          groq: p.groq_api_key || "",
-          openrouter: p.openrouter_api_key || "",
+          gemini: p.gemini_api_key || store.geminiApiKey || "",
+          openai: p.openai_api_key || store.openaiApiKey || "",
+          anthropic: p.anthropic_api_key || store.anthropicApiKey || "",
+          groq: p.groq_api_key || store.groqApiKey || "",
+          openrouter: p.openrouter_api_key || store.openrouterApiKey || "",
           customOpenaiBaseUrl: p.custom_openai_base_url || "",
-          customOpenaiKey: p.custom_openai_api_key || "",
-          customOpenaiApiKey: p.custom_openai_api_key || "",
+          customOpenaiKey: p.custom_openai_api_key || store.customOpenaiApiKey || "",
+          customOpenaiApiKey: p.custom_openai_api_key || store.customOpenaiApiKey || "",
           customOpenaiProviderName: p.custom_openai_provider_name || "",
         });
 

@@ -10,6 +10,7 @@ import structlog
 from api.routes import router as api_router
 from api.websocket import router as ws_router
 from mcp import mcp_router
+from security.auth import allowed_origins, get_runtime_token
 
 logger = structlog.get_logger()
 
@@ -39,11 +40,13 @@ async def lifespan(application: FastAPI):
 
 app = FastAPI(title="OpenSarthi Runtime", lifespan=lifespan)
 
-# Allow requests from Tauri frontend (dev: localhost:1420, prod: tauri://localhost)
+# Allow requests only from the bundled app origins (Tauri, Capacitor, loopback dev servers).
+# Sensitive endpoints additionally require the runtime token (security/auth.py).
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=sorted(allowed_origins()),
+    allow_origin_regex=r"^http://(localhost|127\.0\.0\.1):\d{1,5}$",
+    allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -64,7 +67,9 @@ if __name__ == "__main__":
     # If a specific port is passed (e.g. during dev), use it. Otherwise find a free one.
     port = int(sys.argv[1]) if len(sys.argv) > 1 else get_free_port()
     
-    # ─── CRITICAL: Print port for Tauri sidecar manager ───
+    # ─── CRITICAL: Print auth token + port for Tauri sidecar manager ───
+    # The sidecar manager consumes the TOKEN: line and never logs or forwards it.
+    print(f"TOKEN:{get_runtime_token()}", flush=True)
     print(f"PORT:{port}", flush=True)
     # ──────────────────────────────────────────────────────
     

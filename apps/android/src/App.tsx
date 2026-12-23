@@ -84,15 +84,17 @@ function useAndroidWebSocket() {
         if (p.use_supervisor !== undefined) setUseSupervisor(p.use_supervisor);
         if (p.use_native_voice !== undefined) setUseNativeVoice(p.use_native_voice);
 
+        // The runtime never sends stored API keys (they arrive as ""); keep any key
+        // already known locally (e.g. just entered in onboarding/settings).
         setAllApiKeys({
-          gemini: p.gemini_api_key || "",
-          openai: p.openai_api_key || "",
-          anthropic: p.anthropic_api_key || "",
-          groq: p.groq_api_key || "",
-          openrouter: p.openrouter_api_key || "",
+          gemini: p.gemini_api_key || store.geminiApiKey || "",
+          openai: p.openai_api_key || store.openaiApiKey || "",
+          anthropic: p.anthropic_api_key || store.anthropicApiKey || "",
+          groq: p.groq_api_key || store.groqApiKey || "",
+          openrouter: p.openrouter_api_key || store.openrouterApiKey || "",
           customOpenaiBaseUrl: p.custom_openai_base_url || "",
-          customOpenaiKey: p.custom_openai_api_key || "",
-          customOpenaiApiKey: p.custom_openai_api_key || "",
+          customOpenaiKey: p.custom_openai_api_key || store.customOpenaiApiKey || "",
+          customOpenaiApiKey: p.custom_openai_api_key || store.customOpenaiApiKey || "",
           customOpenaiProviderName: p.custom_openai_provider_name || "",
         });
 

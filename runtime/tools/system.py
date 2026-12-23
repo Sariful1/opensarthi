@@ -4,11 +4,11 @@ import platform
 from typing import Optional, Callable, Awaitable
 from tools.base import BaseTool, RiskLevel, ToolDomain
 from planner.schemas import ToolResult, ToolResultConfidence
-from security import is_blocked, sandboxed_execute
+from security import is_blocked
 
 class ShellTool(BaseTool):
     name = "shell"
-    description = "Execute a shell command. For read-only operations and system tasks. Sandboxed — destructive commands are blocked."
+    description = "Execute a shell command with the user's privileges (not sandboxed). Requires user approval; a small set of catastrophic command patterns is blocked."
     risk_level = RiskLevel.DANGEROUS
     domain = ToolDomain.SHELL
     schema = {
@@ -44,15 +44,17 @@ class ShellTool(BaseTool):
                 retryable=False
             )
 
-        # If command contains sudo, ask user for password
-        if "sudo" in command and permission_manager:
+        # If command contains sudo, ask user for password. The password is written
+        # to the process stdin (sudo -S) and never interpolated into the command line.
+        sudo_password: Optional[str] = None
+        if re.search(r'\bsudo\b', command) and permission_manager and hasattr(permission_manager, "request_user_input"):
             password = await permission_manager.request_user_input(
                 prompt=f"The command requires sudo privileges: `{command}`. Please enter your sudo password:",
                 input_type="password"
             )
             if password:
-                # Rewrite sudo to use sudo -S with piped password
-                command = re.sub(r'\bsudo\b', f'echo "{password}" | sudo -S', command)
+                sudo_password = password
+                command = re.sub(r'\bsudo\b(?!\s+-S\b)', "sudo -S -p ''", command)
 
         # Retrieve the log_action callback for streaming shell output lines
         log_action: Optional[Callable] = None
@@ -76,10 +78,20 @@ class ShellTool(BaseTool):
 
             proc = await asyncio.create_subprocess_shell(
                 command,
+                stdin=asyncio.subprocess.PIPE if sudo_password is not None else None,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
                 cwd=cwd,
             )
+            if sudo_password is not None:
+                try:
+                    proc.stdin.write((sudo_password + "\n").encode())
+                    await proc.stdin.drain()
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                finally:
+                    proc.stdin.close()
+                    sudo_password = None
 
             async def _stream_stdout():
                 async for raw_line in proc.stdout:

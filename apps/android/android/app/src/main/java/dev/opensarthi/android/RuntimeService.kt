@@ -42,6 +42,20 @@ class RuntimeService : Service() {
 
         private var instance: RuntimeService? = null
 
+        /**
+         * Per-process random token required by the Python runtime's WebSocket.
+         * Handed to Python at startup and to the WebView via RuntimeServicePlugin.getAuthToken.
+         */
+        @JvmStatic
+        val authToken: String by lazy {
+            val bytes = ByteArray(32)
+            java.security.SecureRandom().nextBytes(bytes)
+            android.util.Base64.encodeToString(
+                bytes,
+                android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
+            )
+        }
+
         @JvmStatic
         fun updateTaskState(isTaskActive: Boolean, isPaused: Boolean) {
             instance?.updateNotificationState(isTaskActive, isPaused)
@@ -116,7 +130,7 @@ class RuntimeService : Service() {
                 // main_android.py is in runtime/ which is included as a Python source dir
                 val mainModule = py.getModule("main_android")
                 // Blocking call — start_server() runs uvicorn and blocks until service stops
-                mainModule.callAttr("start_server", RUNTIME_PORT)
+                mainModule.callAttr("start_server", RUNTIME_PORT, authToken)
             } catch (e: Exception) {
                 Log.e(TAG, "Python runtime failed to start: ${e.message}", e)
             }

@@ -1,6 +1,8 @@
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from typing import Optional
 import httpx
+
+from security.auth import require_runtime_token
 
 router = APIRouter()
 
@@ -373,7 +375,7 @@ async def validate_api_key(
 
 # ─── Google OAuth & Integrations Endpoints ─────────────────────────────────────
 
-@router.get("/oauth/google/start")
+@router.get("/oauth/google/start", dependencies=[Depends(require_runtime_token)])
 async def google_oauth_start(
     client_id: Optional[str] = None,
     client_secret: Optional[str] = None,
@@ -429,10 +431,10 @@ async def google_oauth_start(
 
 @router.get("/oauth2callback")
 @router.get("/oauth/google/callback")
-async def google_oauth_callback(code: Optional[str] = None, error: Optional[str] = None):
+async def google_oauth_callback(code: Optional[str] = None, error: Optional[str] = None, state: Optional[str] = None):
     """Handles Google OAuth 2.0 redirect callback, exchanging code for tokens."""
     from fastapi.responses import HTMLResponse
-    from tools.google_tools import exchange_code_for_tokens
+    from tools.google_tools import exchange_code_for_tokens, consume_oauth_state
     from config import settings, save_settings_to_env
 
     if error:
@@ -449,6 +451,13 @@ async def google_oauth_callback(code: Optional[str] = None, error: Optional[str]
 <style>body { background: #07090f; color: #ff3b30; font-family: monospace; padding: 40px; text-align: center; }
 .card { max-width: 480px; margin: 40px auto; background: rgba(255,59,48,0.08); border: 1px solid #ff3b30; padding: 30px; border-radius: 8px; }</style></head>
 <body><div class="card"><h2>// NO AUTH CODE RECEIVED</h2><p>No authorization code was returned by Google.</p></div></body></html>""", status_code=400)
+
+    if not consume_oauth_state(state):
+        return HTMLResponse("""<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>OpenSarthi — OAuth State Mismatch</title>
+<style>body { background: #07090f; color: #ff3b30; font-family: monospace; padding: 40px; text-align: center; }
+.card { max-width: 480px; margin: 40px auto; background: rgba(255,59,48,0.08); border: 1px solid #ff3b30; padding: 30px; border-radius: 8px; }</style></head>
+<body><div class="card"><h2>// INVALID OR EXPIRED OAUTH REQUEST</h2><p>Start the Google authorization again from OpenSarthi settings.</p></div></body></html>""", status_code=400)
 
     success = await exchange_code_for_tokens(code)
     if success:
@@ -486,7 +495,7 @@ async def google_oauth_callback(code: Optional[str] = None, error: Optional[str]
 <body><div class="card"><h2>// TOKEN EXCHANGE ERROR</h2><p>Failed to exchange code for access token. Verify your Client Secret in OpenSarthi Integrations Settings.</p></div></body></html>""", status_code=500)
 
 
-@router.get("/integrations/status")
+@router.get("/integrations/status", dependencies=[Depends(require_runtime_token)])
 async def get_integrations_status():
     """Returns current integration connection states and client configuration."""
     from config import settings
@@ -511,7 +520,7 @@ async def get_integrations_status():
     }
 
 
-@router.post("/integrations/social")
+@router.post("/integrations/social", dependencies=[Depends(require_runtime_token)])
 async def save_social_integration(req: Request):
     """Save integration credentials (Google OAuth or social media)."""
     from fastapi.responses import JSONResponse
@@ -573,7 +582,7 @@ async def save_social_integration(req: Request):
     return {"ok": True, "integration": integration}
 
 
-@router.post("/integrations/revoke")
+@router.post("/integrations/revoke", dependencies=[Depends(require_runtime_token)])
 async def revoke_integration(req: Request):
     """Revoke and delete credentials/tokens for an integration."""
     from fastapi.responses import JSONResponse

@@ -5,6 +5,17 @@
 
 import { Capacitor } from "@capacitor/core";
 
+/** Fetch the per-launch runtime WebSocket auth token from the native RuntimeService plugin. */
+export async function getRuntimeAuthToken(): Promise<string | null> {
+  if (!Capacitor.isNativePlatform()) return null;
+  try {
+    const result = await (Capacitor as any).Plugins?.RuntimeService?.getAuthToken();
+    return typeof result?.token === "string" && result.token ? result.token : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Update the persistent notification to reflect task state. */
 export async function updateNotificationTaskState(active: boolean, paused: boolean) {
   if (!Capacitor.isNativePlatform()) return;

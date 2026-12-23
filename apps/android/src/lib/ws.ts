@@ -5,10 +5,13 @@
  * No port discovery needed: Android starts the runtime on a fixed port.
  */
 import { WSMessageSchema, type WSMessage, type WSMessageType } from "./schemas";
+import { getRuntimeAuthToken } from "./native";
 
 const ANDROID_RUNTIME_PORT = 8765;
 const WS_RECONNECT_DELAY_MS = 2000;
 const WS_MAX_RECONNECT_ATTEMPTS = 20;
+const WS_SUBPROTOCOL = "opensarthi.v1";
+const WS_TOKEN_PROTOCOL_PREFIX = "opensarthi.token.";
 
 type MessageHandler = (msg: WSMessage) => void;
 
@@ -48,7 +51,7 @@ class AndroidWebSocketClient {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
     }
-    this._open();
+    void this._open();
   }
 
   disconnect() {
@@ -81,10 +84,28 @@ class AndroidWebSocketClient {
     return this.ws?.readyState === WebSocket.OPEN;
   }
 
-  private _open() {
+  private _scheduleReconnect() {
+    if (this.intentionallyClosed) return;
+    if (this.reconnectAttempts >= WS_MAX_RECONNECT_ATTEMPTS) {
+      console.error("[WS-Android] Max reconnect attempts reached");
+      return;
+    }
+    this.reconnectAttempts++;
+    console.log(`[WS-Android] Reconnecting... (attempt ${this.reconnectAttempts})`);
+    this.reconnectTimer = setTimeout(() => void this._open(), WS_RECONNECT_DELAY_MS);
+  }
+
+  private async _open() {
+    const token = await getRuntimeAuthToken();
+    if (!token) {
+      console.error("[WS-Android] Runtime auth token unavailable");
+      this._scheduleReconnect();
+      return;
+    }
+    if (this.intentionallyClosed) return;
     const url = `ws://127.0.0.1:${ANDROID_RUNTIME_PORT}/ws`;
     console.log("[WS-Android] Connecting to runtime:", url);
-    this.ws = new WebSocket(url);
+    this.ws = new WebSocket(url, [WS_SUBPROTOCOL, `${WS_TOKEN_PROTOCOL_PREFIX}${token}`]);
 
     this.ws.onopen = () => {
       console.log("[WS-Android] Connected to runtime");
@@ -109,16 +130,7 @@ class AndroidWebSocketClient {
 
     this.ws.onerror = (e) => console.error("[WS-Android] Error:", e);
 
-    this.ws.onclose = () => {
-      if (this.intentionallyClosed) return;
-      if (this.reconnectAttempts >= WS_MAX_RECONNECT_ATTEMPTS) {
-        console.error("[WS-Android] Max reconnect attempts reached");
-        return;
-      }
-      this.reconnectAttempts++;
-      console.log(`[WS-Android] Reconnecting... (attempt ${this.reconnectAttempts})`);
-      this.reconnectTimer = setTimeout(() => this._open(), WS_RECONNECT_DELAY_MS);
-    };
+    this.ws.onclose = () => this._scheduleReconnect();
   }
 
   private _emit(msg: WSMessage) {

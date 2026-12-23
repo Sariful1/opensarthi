@@ -233,7 +233,13 @@ def save_settings_to_env(
     if linkedin_access_token is not None: settings.linkedin_access_token = linkedin_access_token
 
     USER_CONFIG_ENV.parent.mkdir(parents=True, exist_ok=True)
-    with open(USER_CONFIG_ENV, "w") as f:
+    # The .env file stores API keys/tokens: create it owner read/write only.
+    _env_fd = os.open(USER_CONFIG_ENV, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.chmod(USER_CONFIG_ENV, 0o600)
+    except OSError:
+        pass
+    with os.fdopen(_env_fd, "w") as f:
         f.write(f"LOCAL_MODEL={settings.local_model}\n")
         f.write(f"CLOUD_MODEL={settings.cloud_model}\n")
         f.write(f"AI_PROVIDER={settings.ai_provider}\n")

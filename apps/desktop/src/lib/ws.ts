@@ -2,6 +2,10 @@ import { WSMessageSchema, type WSMessage, type WSMessageType } from "./schemas";
 import { WS_RECONNECT_DELAY_MS, WS_MAX_RECONNECT_ATTEMPTS } from "./constants";
 
 type MessageHandler = (msg: WSMessage) => void;
+type TokenProvider = () => Promise<string | null>;
+
+const WS_SUBPROTOCOL = "opensarthi.v1";
+const WS_TOKEN_PROTOCOL_PREFIX = "opensarthi.token.";
 
 class WebSocketClient {
   private ws: WebSocket | null = null;
@@ -10,9 +14,11 @@ class WebSocketClient {
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private intentionallyClosed = false;
+  private tokenProvider: TokenProvider | null = null;
 
-  connect(port: number) {
+  connect(port: number, tokenProvider: TokenProvider) {
     this.port = port;
+    this.tokenProvider = tokenProvider;
     this.intentionallyClosed = false;
     this._open();
   }
@@ -47,10 +53,31 @@ class WebSocketClient {
     return this.ws?.readyState === WebSocket.OPEN;
   }
 
-  private _open() {
-    if (!this.port) return;
+  private _scheduleReconnect() {
+    if (this.intentionallyClosed) return;
+    if (this.reconnectAttempts >= WS_MAX_RECONNECT_ATTEMPTS) {
+      console.error("[WS] Max reconnect attempts reached");
+      return;
+    }
+    this.reconnectAttempts++;
+    console.log(`[WS] Reconnecting... (attempt ${this.reconnectAttempts})`);
+    this.reconnectTimer = setTimeout(() => void this._open(), WS_RECONNECT_DELAY_MS);
+  }
+
+  private async _open() {
+    if (!this.port || !this.tokenProvider) return;
+    let token: string | null = null;
+    try {
+      token = await this.tokenProvider();
+    } catch (e) {
+      console.error("[WS] Failed to obtain runtime token:", e);
+    }
+    if (!token) {
+      this._scheduleReconnect();
+      return;
+    }
     const url = `ws://127.0.0.1:${this.port}/ws`;
-    this.ws = new WebSocket(url);
+    this.ws = new WebSocket(url, [WS_SUBPROTOCOL, `${WS_TOKEN_PROTOCOL_PREFIX}${token}`]);
 
     this.ws.onopen = () => {
       console.log("[WS] Connected to runtime on port", this.port);
@@ -70,16 +97,7 @@ class WebSocketClient {
 
     this.ws.onerror = (e) => console.error("[WS] Error:", e);
 
-    this.ws.onclose = () => {
-      if (this.intentionallyClosed) return;
-      if (this.reconnectAttempts >= WS_MAX_RECONNECT_ATTEMPTS) {
-        console.error("[WS] Max reconnect attempts reached");
-        return;
-      }
-      this.reconnectAttempts++;
-      console.log(`[WS] Reconnecting... (attempt ${this.reconnectAttempts})`);
-      this.reconnectTimer = setTimeout(() => this._open(), WS_RECONNECT_DELAY_MS);
-    };
+    this.ws.onclose = () => this._scheduleReconnect();
   }
 
   private _emit(msg: WSMessage) {

@@ -23,4 +23,10 @@ class RuntimeServicePlugin : Plugin() {
         RuntimeService.updateTaskState(active, paused)
         call.resolve(JSObject().put("ok", true))
     }
+
+    /** Returns the per-launch runtime WebSocket auth token (only to this app's WebView). */
+    @PluginMethod
+    fun getAuthToken(call: PluginCall) {
+        call.resolve(JSObject().put("token", RuntimeService.authToken))
+    }
 }

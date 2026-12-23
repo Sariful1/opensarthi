@@ -56,13 +56,17 @@ _server_thread = None
 _loop: asyncio.AbstractEventLoop = None
 
 
-def start_server(port: int = 8765):
+def start_server(port: int = 8765, auth_token: str = ""):
     """
     Start the FastAPI/uvicorn server on the given port.
-    Called from Kotlin via Chaquopy.
+    Called from Kotlin via Chaquopy with a per-launch random auth token that the
+    WebView obtains through the RuntimeService Capacitor plugin.
     Blocks until stop_server() is called.
     """
     global _server, _loop
+
+    if auth_token:
+        os.environ["OPENSARTHI_RUNTIME_TOKEN"] = auth_token
 
     _patch_android_tools()
 

@@ -11,6 +11,12 @@ BLOCKED_PATTERNS = [
     r">\s*/dev/sd",
     r"format\s+[Cc]:",       # Windows
     r"del\s+/s\s+/q",        # Windows
+    r"rm\s+-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\s+(~|\$HOME)/?(\s|$)",  # Wipe home directory
+    r"rm\s+-[a-zA-Z]*f[a-zA-Z]*r[a-zA-Z]*\s+(~|\$HOME|/)/?(\s|$)",
+    r"--no-preserve-root",
+    r">\s*/dev/(nvme|mmcblk|hd|vd)",
+    r"\bwipefs\b",
+    r"\bshred\b.+/dev/",
 ]
 
 def is_blocked(command: str) -> tuple[bool, Optional[str]]:

@@ -54,6 +54,7 @@ pub fn run() {
         .manage(app_state)
         .invoke_handler(tauri::generate_handler![
             ipc::get_runtime_port,
+            ipc::get_runtime_token,
             ipc::set_microphone,
             ipc::get_audio_level,
             ipc::capture_screen,
